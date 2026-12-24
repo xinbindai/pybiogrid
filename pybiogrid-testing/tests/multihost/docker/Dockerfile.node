@@ -1,0 +1,63 @@
+# syntax=docker/dockerfile:1
+# A pybiogrid compute node: sshd + rsync + python, nothing else.
+#
+# BASE is deliberately parameterised so the same Dockerfile produces nodes on
+# different distributions and therefore different OpenSSH and coreutils
+# versions. That is the point of this layer: the single-machine sshd lab in
+# tests/integration/ proves the protocol works against *one* OpenSSH build;
+# this proves it works against the ones you actually deploy on.
+ARG BASE=ubuntu:24.04
+FROM ${BASE}
+
+ARG NODE_USER=grid
+ARG CORES=2
+
+# Each distribution names its packages differently; handle the four we test on.
+RUN set -eux; \
+    if command -v apt-get >/dev/null; then \
+        apt-get update && \
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            openssh-server rsync python3 ca-certificates procps && \
+        rm -rf /var/lib/apt/lists/*; \
+    elif command -v dnf >/dev/null; then \
+        dnf -y install openssh-server rsync python3 procps-ng && dnf clean all; \
+    elif command -v microdnf >/dev/null; then \
+        microdnf -y install openssh-server rsync python3 procps-ng && microdnf clean all; \
+    elif command -v apk >/dev/null; then \
+        apk add --no-cache openssh-server openssh-client rsync python3 procps; \
+    else \
+        echo "unsupported base image: no known package manager" >&2; exit 1; \
+    fi
+
+# Alpine has no bash. We install it ONLY on the node that is meant to have it,
+# so at least one node in the matrix runs a non-bash login shell and proves the
+# remote command strings are POSIX sh, not bashisms. (The Java original used
+# [[ ... ]] in its remote mkdir, which breaks on exactly such a host.)
+ARG WITH_BASH=1
+RUN set -eux; \
+    if [ "$WITH_BASH" = "1" ] && ! command -v bash >/dev/null; then \
+        (apk add --no-cache bash || apt-get install -y bash || dnf -y install bash); \
+    fi
+
+# adduser/useradd leave '!' in /etc/shadow, which sshd without PAM (Alpine)
+# rejects as a locked account even for key logins; '*' means "no password".
+RUN set -eux; \
+    (adduser -D "$NODE_USER" 2>/dev/null || useradd -m -s /bin/sh "$NODE_USER"); \
+    sed -i "s/^$NODE_USER:!*:/$NODE_USER:*:/" /etc/shadow; \
+    mkdir -p /home/"$NODE_USER"/.ssh; \
+    chmod 700 /home/"$NODE_USER"/.ssh; \
+    chown -R "$NODE_USER":"$NODE_USER" /home/"$NODE_USER"; \
+    mkdir -p /run/sshd /opt/pipeline /scratch; \
+    chown "$NODE_USER" /scratch; \
+    ssh-keygen -A
+
+# Advertised core count, so the matrix can exercise heterogeneous clusters
+# (the whole reason `even` and `weighted` differ).
+ENV PYBIOGRID_CORES=${CORES}
+ENV NODE_USER=${NODE_USER}
+
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+EXPOSE 22
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

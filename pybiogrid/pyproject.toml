@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pybiogrid"
+version = "0.1.0"
+description = "Distributed slice-and-conquer computing over SSH, on asyncio"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Xinbin Dai" }]
+keywords = ["distributed", "ssh", "asyncio", "bioinformatics", "hpc"]
+dependencies = []
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=5.4"]
+dev = ["pytest>=7", "pytest-asyncio>=0.21", "PyYAML>=5.4"]
+
+[project.scripts]
+pybiogrid = "pybiogrid.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "chaos: breaks nodes on purpose; makes the cluster briefly unusable",
+]

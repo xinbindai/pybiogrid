@@ -1,0 +1,73 @@
+{
+  // Open with: code pybiogrid.code-workspace
+  // Both trees in one window, so the AI assistant sees the package and its
+  // SSH test layers together (AGENTS.md explains how they relate).
+  "folders": [
+    { "name": "pybiogrid (package)", "path": "pybiogrid" },
+    { "name": "pybiogrid-testing (ssh + cluster layers)", "path": "pybiogrid-testing" },
+    { "name": "docs", "path": "." }
+  ],
+  "settings": {
+    "python.testing.pytestEnabled": true,
+    "python.testing.unittestEnabled": false,
+    // Layer 1 only. Layers 2 and 3 need root / a cluster, so run them from a
+    // terminal -- see TESTING.md. They skip themselves if you do point the
+    // Test Explorer at them, and say why.
+    "python.testing.pytestArgs": ["pybiogrid/tests"],
+    "python.analysis.extraPaths": ["pybiogrid/src"],
+    "python.testing.cwd": "${workspaceFolder:pybiogrid (package)}",
+    "files.exclude": {
+      "**/__pycache__": true,
+      "**/*.egg-info": true,
+      "**/.pytest_cache": true
+    },
+    "editor.rulers": [88],
+    "[python]": {
+      "editor.tabSize": 4,
+      "editor.insertSpaces": true
+    },
+    "terminal.integrated.env.linux": {
+      "PYTHONPATH": "${workspaceFolder:pybiogrid (package)}/src"
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-python.python",
+      "ms-python.vscode-pylance"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "layer 1: unit tests",
+        "type": "shell",
+        "command": "python3 -m pytest tests -q",
+        "options": { "cwd": "${workspaceFolder:pybiogrid (package)}" },
+        "group": { "kind": "test", "isDefault": true },
+        "problemMatcher": []
+      },
+      {
+        "label": "layer 2: ssh lab (needs sudo + PATCH.md applied)",
+        "type": "shell",
+        "command": "sudo -E python3 -m pytest tests/integration -v",
+        "options": { "cwd": "${workspaceFolder:pybiogrid-testing (ssh + cluster layers)}" },
+        "problemMatcher": []
+      },
+      {
+        "label": "layer 3: real cluster (needs Docker)",
+        "type": "shell",
+        "command": "make -C tests/multihost up && make -C tests/multihost test",
+        "options": { "cwd": "${workspaceFolder:pybiogrid-testing (ssh + cluster layers)}" },
+        "problemMatcher": []
+      },
+      {
+        "label": "install package (editable)",
+        "type": "shell",
+        "command": "pip install -e .",
+        "options": { "cwd": "${workspaceFolder:pybiogrid (package)}" },
+        "problemMatcher": []
+      }
+    ]
+  }
+}

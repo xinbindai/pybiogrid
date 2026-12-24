@@ -1,0 +1,26 @@
+# pybiogrid cluster description.
+#
+#   cores: >= 1   -> use exactly this many slots
+#          0      -> ssh in, run nproc, use every core
+#          0 < x < 1 -> use that fraction of the detected cores
+#
+# --node-factor scales all of them at once (e.g. 0.5 to leave headroom).
+
+nodes:
+  - host: localhost
+    cores: 4
+
+  - host: node1.lab.local
+    cores: 0                      # autodetect
+
+  - host: node2.lab.local
+    user: xdai
+    cores: 0.5                    # half of its cores
+    ssh_options: ["-p", "2222", "-i", "/home/xdai/.ssh/id_rsa"]
+
+# Optional: defaults for CLI options. Anything passed on the command line wins.
+options:
+  assign: even
+  slice_factor: 20
+  sync_mode: rsync
+  max_failed_times: 3

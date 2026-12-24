@@ -1,0 +1,84 @@
+# A heterogeneous four-node pybiogrid cluster.
+#
+#   make -C tests/multihost up      # build, start, write nodes.yaml
+#   make -C tests/multihost test    # run the suite against it
+#   make -C tests/multihost down
+#
+# Four distributions on purpose: different OpenSSH versions, different
+# coreutils, and one node (alpine) whose login shell is not bash. Different
+# advertised core counts on purpose too, so `--assign even` and
+# `--assign weighted` produce visibly different distributions.
+
+services:
+  node-ubuntu:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.node
+      args:
+        BASE: ubuntu:24.04
+        CORES: 2
+    ports: ["22201:22"]
+    volumes:
+      - ./keys/client_key.pub:/authorized_keys:ro
+      - pipeline:/opt/pipeline
+    networks: [grid]
+
+  node-debian:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.node
+      args:
+        BASE: debian:12-slim
+        CORES: 4
+    ports: ["22202:22"]
+    volumes:
+      - ./keys/client_key.pub:/authorized_keys:ro
+      - pipeline:/opt/pipeline
+    networks: [grid]
+
+  node-rocky:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.node
+      args:
+        BASE: rockylinux:9
+        CORES: 1
+    ports: ["22203:22"]
+    volumes:
+      - ./keys/client_key.pub:/authorized_keys:ro
+      - pipeline:/opt/pipeline
+    networks: [grid]
+
+  # No bash: proves the remote command strings are POSIX sh.
+  node-alpine:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.node
+      args:
+        BASE: alpine:3.20
+        CORES: 3
+        WITH_BASH: 0
+    ports: ["22204:22"]
+    volumes:
+      - ./keys/client_key.pub:/authorized_keys:ro
+      - pipeline:/opt/pipeline
+    networks: [grid]
+
+  # An NFS server plus a client mount is how you exercise --sync-mode nfs.
+  # Needs privileged mode; skipped by default (profile: nfs).
+  nfs:
+    image: erichough/nfs-server:latest
+    profiles: [nfs]
+    privileged: true
+    environment:
+      NFS_EXPORT_0: "/export *(rw,no_subtree_check,no_root_squash,fsid=0)"
+    volumes:
+      - shared:/export
+    networks: [grid]
+
+volumes:
+  pipeline:
+  shared:
+
+networks:
+  grid:

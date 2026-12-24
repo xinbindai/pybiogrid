@@ -1,0 +1,55 @@
+# True VMs, not containers: separate kernels, separate network stacks, real
+# latency, and a real `vagrant halt` to simulate a node dying mid-run.
+#
+#   vagrant up
+#   ./provision.sh --vagrant     # writes nodes-vagrant.yaml
+#   PYBIOGRID_NODES=$PWD/nodes-vagrant.yaml pytest tests/multihost -v
+#
+# Note these nodes are genuinely remote, so no `transport: ssh` override is
+# needed -- pybiogrid's own host resolution correctly classifies them. That is
+# itself worth checking: if a run here takes the local path, host detection is
+# broken.
+
+NODES = {
+  "grid1" => { ip: "192.168.56.21", box: "bento/ubuntu-24.04", cpus: 2, mem: 1024 },
+  "grid2" => { ip: "192.168.56.22", box: "bento/debian-12",    cpus: 4, mem: 1024 },
+  "grid3" => { ip: "192.168.56.23", box: "bento/rockylinux-9", cpus: 1, mem: 1024 },
+}
+
+PROVISION = <<~SHELL
+  set -eu
+  if command -v apt-get >/dev/null; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq rsync python3 >/dev/null
+  else
+    (dnf -y install rsync python3 >/dev/null) || (yum -y install rsync python3 >/dev/null)
+  fi
+  install -d -m 755 -o vagrant -g vagrant /scratch
+  install -d -m 755 -o vagrant -g vagrant /opt/pipeline
+  # The master pushes its public key here; see provision.sh --vagrant.
+  install -d -m 700 -o vagrant -g vagrant /home/vagrant/.ssh
+SHELL
+
+Vagrant.configure("2") do |config|
+  NODES.each do |name, opts|
+    config.vm.define name do |node|
+      node.vm.box = opts[:box]
+      node.vm.hostname = name
+      node.vm.network "private_network", ip: opts[:ip]
+      node.vm.provider "virtualbox" do |vb|
+        vb.cpus = opts[:cpus]
+        vb.memory = opts[:mem]
+      end
+      node.vm.provision "shell", inline: PROVISION
+      node.vm.provision "file",
+        source: "keys/client_key.pub",
+        destination: "/home/vagrant/.ssh/pybiogrid.pub"
+      node.vm.provision "shell", inline: <<~SHELL
+        cat /home/vagrant/.ssh/pybiogrid.pub >> /home/vagrant/.ssh/authorized_keys
+        sort -u /home/vagrant/.ssh/authorized_keys -o /home/vagrant/.ssh/authorized_keys
+        chmod 600 /home/vagrant/.ssh/authorized_keys
+        chown vagrant:vagrant /home/vagrant/.ssh/authorized_keys
+      SHELL
+    end
+  end
+end
